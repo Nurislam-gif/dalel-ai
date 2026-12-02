@@ -56,9 +56,9 @@ export function domainWords(items: Item[], fintech: Pack, top = 4): [string, num
   return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, top);
 }
 
-// Отрасль для скриптов: DALEL_DOMAIN=general|fintech задаёт её явно (как выбор аналитика на странице), иначе подсказка кода.
+// Отрасль для скриптов: финтех всегда (Nur 02.12). DALEL_DOMAIN=general оставлен только для опытов в скриптах.
 export function domainFrom(env: string | undefined, items: Item[], fintech: Pack): Domain {
-  return env === "general" || env === "fintech" ? env : domainFor(items, fintech);
+  return env === "general" ? "general" : domainFor(items, fintech);
 }
 
 export function suggestDomain(items: Item[], fintech: Pack): Domain | null {
@@ -68,10 +68,12 @@ export function suggestDomain(items: Item[], fintech: Pack): Domain | null {
   return hits >= 3 ? "fintech" : null; // только подсказка: выбирает пользователь
 }
 
-// Отрасль, которую видит аналитик на странице: финтех, если код нашёл слова платежей; иначе только общие проверки.
-// Скрипты (run-all, score) берут её так же — иначе замер мерит не то, что видит человек (урок K1 19.11).
-export function domainFor(items: Item[], fintech: Pack): Domain {
-  return suggestDomain(items, fintech) === "fintech" ? "fintech" : "general";
+// Отрасль, которую видит аналитик на странице и берут скрипты (run-all, score, save-demo).
+// Nur 02.12: продукт только для финтеха — финтех-проверки запускаются всегда, по словам ничего не выключаем.
+// Неприменимость отдельных проверок (кредит F14–F18 и т.п.) решает planChecks по условиям, как раньше.
+// suggestDomain/domainWords остаются для будущих отраслей (PLAN §13).
+export function domainFor(_items: Item[], _fintech: Pack): Domain {
+  return "fintech";
 }
 
 export function planChecks(items: Item[], domain: Domain, general: Pack, fintech: Pack): PlannedCheck[] {

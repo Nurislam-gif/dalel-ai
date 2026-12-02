@@ -7,7 +7,7 @@ import vagueWords from "@/packs/vague-words.json";
 import textRules from "@/packs/text-rules.json";
 import generalPack from "@/packs/general.json";
 import fintechPack from "@/packs/fintech.json";
-import { domainWords, planChecks, suggestDomain, type Check, type Domain, type Pack } from "@/lib/applicability.ts";
+import { planChecks, type Check, type Domain, type Pack } from "@/lib/applicability.ts";
 import { applyDecisions, decisionsKey, ownCard, type Answers, type Decisions, type OwnQuestion } from "@/lib/decisions.ts";
 import { plural, sec, type Card, type CodeView, type Run, type StoredAnswer } from "./ui/shared.ts";
 import { QuestionsScreen, type OnAnswer, type OnDecide, type OnOwn } from "./ui/questions.tsx";
@@ -39,7 +39,6 @@ const STEPS: [string, string][] = [["Разбор", "код"], ["Правила"
 
 export default function Home() {
   const [text, setText] = useState("");
-  const [override, setOverride] = useState<Domain | null>(null);
   const [tab, setTab] = useState<Tab>("input");
   const [code, setCode] = useState<CodeView | null>(null);
   const [run, setRun] = useState<Run | null>(null);
@@ -54,12 +53,9 @@ export default function Home() {
   // Загрузка .docx: имя файла и что сказать под полем (ошибка или «номера Word не перенесены»).
   const [file, setFile] = useState<{ name: string; note: string; bad?: boolean; full?: string; kazakhLines?: number } | null>(null);
 
-  // Живой счётчик под полем и отрасль по словам (решение Nur 19.11: одна строка; 24.11 — показываем слова, решает аналитик).
+  // Живой счётчик под полем. Отрасль одна — финтех (Nur 02.12): финтех-проверки всегда включены, переключателя нет.
   const live = useMemo(() => { const items = parseTz(text); return { items, sections: new Set(items.map((i) => i.section)).size }; }, [text]);
-  const detected: Domain = suggestDomain(live.items, FINTECH) === "fintech" ? "fintech" : "general";
-  const domain = override ?? detected;
-  const words = useMemo(() => domainWords(live.items, FINTECH), [live.items]);
-  const wordsNote = words.map(([w, n]) => `«${w}» ×${n}`).join(", ");
+  const domain: Domain = "fintech";
 
   useEffect(() => {
     if (!busy) return;
@@ -86,7 +82,7 @@ export default function Home() {
     setError(null);
     try {
       const d = (await import("@/demo/p2p.json")).default as { text: string; domain: Domain; response: CheckResponse };
-      setText(d.text); setOverride(d.domain === suggestDomain(parseTz(d.text), FINTECH) ? null : d.domain);
+      setText(d.text);
       codeFor(parseTz(d.text), d.domain);
       accept(d.response, d.text, 0);
       setDemoText(d.text);
@@ -108,7 +104,7 @@ export default function Home() {
       const resp = await fetch("/api/docx", { method: "POST", body: fd });
       const j = (await resp.json().catch(() => ({}))) as { text?: string; numbered?: number; tables?: number; kazakhLines?: number; full?: string; error?: string };
       if (!resp.ok || !j.text) throw new Error(j.error ?? `ошибка ${resp.status}`);
-      setText(j.text); setOverride(null); setRun(null); setError(null); setDemoText(null);
+      setText(j.text); setRun(null); setError(null); setDemoText(null);
       const notes = [j.tables ? `${j.tables} ${plural(j.tables, "таблица", "таблицы", "таблиц")} → строки «| … |»` : "", j.numbered ? `автономера Word (${j.numbered}) не перенесены, цитаты от этого не меняются` : ""].filter(Boolean);
       setFile({ name: f.name, note: `текст загружен, проверьте его в поле${notes.length ? ` · ${notes.join(" · ")}` : ""}`, full: j.full, kazakhLines: j.kazakhLines });
     } catch (e) {
@@ -188,7 +184,7 @@ export default function Home() {
             <button key={k} className={`navtab ${tab === k ? "on" : ""}`} aria-current={tab === k ? "page" : undefined}
               disabled={k !== "input" && k !== "agent" && !run} onClick={() => setTab(k)}>{label}</button>
           ))}
-          {run && <span className="navnote muted small">{isDemo ? "Пример: сохранённый прогон, ИИ не вызывался · " : ""}{domain === "fintech" ? "Финтех и общие проверки" : "Только общие проверки"} · {run.model}</span>}
+          {run && <span className="navnote muted small">{isDemo ? "Пример: сохранённый прогон, ИИ не вызывался · " : ""}Финтех и общие проверки · {run.model}</span>}
         </nav>
 
         {tab === "input" && (
@@ -231,10 +227,7 @@ export default function Home() {
                 <span className="mono hi">{live.items.length}</span> {plural(live.items.length, "пункт", "пункта", "пунктов")} · <span className="mono hi">{live.sections}</span> {plural(live.sections, "раздел", "раздела", "разделов")} распознано
               </p>
               <div className="row-between">
-                <p className="muted small">
-                  Проверки для финтеха: {domain === "fintech" ? (override ? "включены вами" : `включены по словам: ${wordsNote}. Если это учёт, а не деньги клиентов — выключите`) : (override ? "выключены вами" : "выключены, денег и платежей в тексте нет")}
-                  {" · "}<button className="linkbtn" onClick={() => setOverride(domain === "fintech" ? "general" : "fintech")}>{domain === "fintech" ? "выключить" : "включить"}</button>
-                </p>
+                <span />
                 <span className="row-gap">
                   <button className="linkbtn" disabled={!!busy} onClick={showDemo} title="Тестовое ТЗ и его сохранённый прогон, без вызова ИИ">Пример без ИИ</button>
                   <button className="btn big" disabled={!live.items.length || !!busy} onClick={start}>{busy ? "Проверяю…" : run ? "Проверить ещё раз" : "Проверить ТЗ"}</button>

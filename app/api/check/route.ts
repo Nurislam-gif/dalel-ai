@@ -28,7 +28,8 @@ export async function POST(req: Request) {
   const checks: Check[] = [...general.checks, ...fintech.checks];
   const model = process.env.DALEL_MODEL ?? "gpt-4.1";
   const maxUsd = Number(process.env.DALEL_MAX_USD ?? "2");
-  const a = await analyze(text, body?.domain === "general" ? "general" : "fintech", { general, fintech, vagueWords, textRules }, {
+  const a = await analyze(text, "fintech", { // только финтех (Nur 02.12): поле domain из запроса не учитываем
+    general, fintech, vagueWords, textRules }, {
     call: openAiCaller(key), model, cache: fileCache(), recheck: process.env.DALEL_RECHECK === "1", maxUsd, checkIds: body?.checkIds,
   });
   return Response.json(checkResponse(a, checks, model, maxUsd, !body?.checkIds?.length)); // по одной проверке итог и вердикт не показываем
