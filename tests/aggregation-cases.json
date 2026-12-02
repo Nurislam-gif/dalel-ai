@@ -1,0 +1,71 @@
+{
+  "about": "Таблица агрегации PROMPTS §11, прогнана скриптом 17.11. Код 25.11 обязан давать те же ответы.",
+  "cases": [
+    {
+      "parts": [
+        "found",
+        "not_found",
+        "found"
+      ],
+      "result": "partial"
+    },
+    {
+      "parts": [
+        "found",
+        "found",
+        "found"
+      ],
+      "result": "found"
+    },
+    {
+      "parts": [
+        "not_found",
+        "not_found"
+      ],
+      "result": "not_found"
+    },
+    {
+      "parts": [
+        "found",
+        "not_checked"
+      ],
+      "result": "not_checked"
+    },
+    {
+      "parts": [
+        "found",
+        "partial",
+        "not_checked"
+      ],
+      "result": "partial"
+    },
+    {
+      "parts": [
+        "not_found",
+        "not_checked"
+      ],
+      "result": "not_found"
+    },
+    {
+      "parts": [
+        "found",
+        "ambiguous"
+      ],
+      "result": "ambiguous"
+    },
+    {
+      "parts": [
+        "partial",
+        "partial"
+      ],
+      "result": "partial"
+    },
+    {
+      "parts": [
+        "not_checked",
+        "not_checked"
+      ],
+      "result": "not_checked"
+    }
+  ]
+}

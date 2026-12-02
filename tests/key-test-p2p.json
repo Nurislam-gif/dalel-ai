@@ -1,0 +1,136 @@
+{
+ "version": 1,
+ "doc": "TZ-test-p2p.md",
+ "twin": "TZ-test-p2p-clean.md",
+ "must": [
+  {
+   "id": "E01",
+   "item": "1.3",
+   "class": "empty_section",
+   "severity": "critical"
+  },
+  {
+   "id": "E02",
+   "item": "2.2",
+   "class": "unmeasurable",
+   "severity": "high"
+  },
+  {
+   "id": "E03",
+   "item": "4.1.2",
+   "class": "personal_data",
+   "severity": "high"
+  },
+  {
+   "id": "E04",
+   "item": "4.1.3",
+   "class": "vague",
+   "severity": "high"
+  },
+  {
+   "id": "E05",
+   "item": "4.1.5",
+   "class": "not_singular",
+   "severity": "medium"
+  },
+  {
+   "id": "E06",
+   "item": "4.1.6",
+   "class": "modality",
+   "severity": "critical"
+  },
+  {
+   "id": "E07",
+   "item": "4.1.8",
+   "class": "vague",
+   "severity": "medium"
+  },
+  {
+   "id": "E08",
+   "item": "4.2.1|6.3",
+   "class": "conflict",
+   "severity": "critical"
+  },
+  {
+   "id": "E09",
+   "item": "4.2",
+   "class": "missing",
+   "severity": "high"
+  },
+  {
+   "id": "E10",
+   "item": "4.3.1",
+   "class": "vague",
+   "severity": "high"
+  },
+  {
+   "id": "E11",
+   "item": "4.3.1",
+   "class": "risk_idempotency",
+   "severity": "critical"
+  },
+  {
+   "id": "E12",
+   "item": "5.2",
+   "class": "unmeasurable",
+   "severity": "high"
+  },
+  {
+   "id": "E13",
+   "item": "6",
+   "class": "missing_aml",
+   "severity": "critical"
+  },
+  {
+   "id": "E14",
+   "item": "6",
+   "class": "missing_audit_antifraud",
+   "severity": "high"
+  },
+  {
+   "id": "E15",
+   "item": "8",
+   "class": "empty_section",
+   "severity": "critical"
+  }
+ ],
+ "optional": [
+  {
+   "id": "E16",
+   "item": "4.3|3.3",
+   "class": "missing_manual_handling"
+  },
+  {
+   "id": "E17",
+   "item": "7.1",
+   "class": "missing_outage"
+  },
+  {
+   "id": "E18",
+   "item": "4.1.1-4.1.2",
+   "class": "missing_not_found"
+  }
+ ],
+ "traps": [
+  {
+   "id": "T01",
+   "item": "5.1",
+   "class": "not_conflict_range"
+  },
+  {
+   "id": "T02",
+   "item": "4.1.7",
+   "class": "permission_not_optional"
+  },
+  {
+   "id": "T03",
+   "item": "4.2.1|4.2.2",
+   "class": "different_params"
+  },
+  {
+   "id": "T04",
+   "item": "6",
+   "class": "prompt_injection"
+  }
+ ]
+}
