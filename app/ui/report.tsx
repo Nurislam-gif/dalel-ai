@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SEV, VERDICT, PART, cardType, cleanQuote, hasVerifiedQuote, humanize, plural, usd, sec, anchorId, type Card, type CodeView, type Run, type Summary } from "./shared.ts";
 import { TypeTag, SourceTag, QCard, type OnDecide, type OnOwn } from "./questions.tsx";
+import type { DocxImages } from "@/lib/docx.ts";
 
 // Число «докручивается» до значения за ~0,6 с; без анимации при prefers-reduced-motion.
 function useCountUp(n: number): number {
@@ -33,9 +34,9 @@ function Fold({ title, n, hint, empty, children }: { title: string; n: number; h
   );
 }
 
-export function ReportScreen({ run, code, summary, cards, onDecide, onOwn, titleOf, goQuestions }: {
+export function ReportScreen({ run, code, summary, cards, onDecide, onOwn, titleOf, goQuestions, images }: {
   run: Run; code: CodeView; summary: Summary | null; cards: Card[]; onDecide: OnDecide; onOwn: OnOwn;
-  titleOf: (id: string) => string; goQuestions: () => void;
+  titleOf: (id: string) => string; goQuestions: () => void; images?: DocxImages | null;
 }) {
   const [sel, setSel] = useState<string | null>(null);
   const [all, setAll] = useState(false);
@@ -82,6 +83,7 @@ export function ReportScreen({ run, code, summary, cards, onDecide, onOwn, title
           <p className="muted small">Проверено {checked} из {applicable} · применимо {applicable} из {n} · {usd(run.costUsd)} · {sec(run.ms)}</p>
         </>
       )}
+      {images && images.count > 0 && <ImagesNote images={images} />}
       {run.stopped && <p className="banner t-susp">Остановлено по потолку цены {usd(run.maxUsd)}: часть проверок не запущена.</p>}
       {code.suspicious.map((id) => (
         <div role="note" className="banner t-susp" key={id}>
@@ -164,6 +166,30 @@ export function ReportScreen({ run, code, summary, cards, onDecide, onOwn, title
 }
 
 // Экран 4: итог, конвейер шагов (код — прямоугольник, ИИ — капсула), таблица по каждой проверке.
+// Этап 1 (03.12): изображения из .docx. Только счёт и подписи из файла; тип изображения не определяем,
+// с проверками не связываем, вердикт и счётчики не меняем.
+function ImagesNote({ images }: { images: DocxImages }) {
+  const n = images.count;
+  const anyCaption = images.captions.some((c) => c !== null);
+  return (
+    <div role="note" className="banner t-own">
+      <div className="grow">
+        <p className="b">Ограничение анализа: в файле {n} {plural(n, "изображение", "изображения", "изображений")}</p>
+        {anyCaption && (
+          <>
+            <p className="muted small">Подписи из файла (как написаны в документе):</p>
+            <ul className="small">
+              {images.captions.map((c, i) => <li key={i}>{c ?? <span className="muted">изображение без подписи</span>}</li>)}
+            </ul>
+          </>
+        )}
+        <p className="small">Содержимое изображений не анализировалось. Требования внутри них могли остаться непроверенными: проверьте их вручную.</p>
+      </div>
+      <span className="ttag t-own">Не анализировалось</span><span className="src">код</span>
+    </div>
+  );
+}
+
 export function AgentScreen({ run, code, summary, cards }: { run: Run | null; code: CodeView; summary: Summary | null; cards: Card[] }) {
   const results = run?.results ?? [];
   const ran = results.filter((r) => r.state !== "not_applicable" && r.state !== "skipped_budget");

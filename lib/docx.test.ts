@@ -84,6 +84,67 @@ test("автонумерация Word по умолчанию не ставит�
   assert.equal(docxToText(f, { numbering: true }).text, "1. Общие\n1.1. Цель\n1.2. Срок\n2. Платежи\n2.1. Лимит\n- точка");
 });
 
+// --- Изображения (этап 1, 03.12): считаем и берём подпись рядом; содержимое и тип не определяем. ---
+// Рисунок так, как его пишет Word: w:drawing → wp:inline → a:graphic → pic:pic → a:blip.
+const IMG = `<w:p><w:r><w:drawing><wp:inline><wp:docPr id="1" name="Рисунок 1" descr="схема"/><a:graphic><a:graphicData><pic:pic>` +
+  `<pic:blipFill><a:blip r:embed="rId5"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+// Подпись через «Вставить название»: стиль подписи + поле SEQ.
+const CAP = (t: string, n: number) => `<w:p><w:pPr><w:pStyle w:val="a7"/></w:pPr><w:r><w:t xml:space="preserve">${t.split("#")[0]}</w:t></w:r>` +
+  `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> SEQ Рисунок \\* ARABIC </w:instrText></w:r>` +
+  `<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>${n}</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>` +
+  `<w:r><w:t xml:space="preserve">${t.split("#")[1] ?? ""}</w:t></w:r></w:p>`;
+const STYLES = `<w:styles ${W}><w:style w:type="paragraph" w:styleId="a7"><w:name w:val="caption"/></w:style></w:styles>`;
+const withImg = (body: string) => docx(body, { "word/styles.xml": STYLES });
+
+test("изображения: DOCX без изображений → 0, подписей нет", () => {
+  const r = docxToText(docx(p("Рисунок 1 — в тексте упоминается, но картинки нет")));
+  assert.deepEqual(r.images, { count: 0, captions: [] });
+});
+
+test("изображения: одно изображение с подписью Word (стиль + SEQ) → подпись дословно", () => {
+  const r = docxToText(withImg(p("Архитектура:") + IMG + CAP("Рисунок # — Sequence Diagram оплаты", 1) + p("Далее.")));
+  assert.deepEqual(r.images, { count: 1, captions: ["Рисунок 1 — Sequence Diagram оплаты"] });
+});
+
+test("изображения: несколько изображений, подписи и до, и после, одна без подписи", () => {
+  const r = docxToText(withImg(
+    IMG + CAP("Рисунок # Общая архитектура системы", 1) +
+    p("Текст между рисунками.") +
+    p("Рис. 2. Процесс возврата") + IMG + // подпись над рисунком, обычным абзацем
+    p("Обычный абзац.") + IMG + p("Ещё абзац."),
+  ));
+  assert.deepEqual(r.images, { count: 3, captions: ["Рисунок 1 Общая архитектура системы", "Рис. 2. Процесс возврата", null] });
+});
+
+test("изображения: изображение без подписи; соседний обычный абзац подписью не считается", () => {
+  const r = docxToText(withImg(p("Схема ниже показывает процесс.") + IMG + p("Платёж проводится за 3 секунды.")));
+  assert.deepEqual(r.images, { count: 1, captions: [null] });
+});
+
+test("изображения: одна подпись не достаётся двум рисункам; два рисунка подряд", () => {
+  const r = docxToText(withImg(IMG + CAP("Рисунок #", 1) + IMG + IMG));
+  assert.deepEqual(r.images, { count: 3, captions: ["Рисунок 1", null, null] });
+});
+
+test("изображения: надпись не считается, копия mc:Fallback не задваивает, Visio (w:object) считается один раз", () => {
+  const textbox = `<w:p><w:r><w:drawing><wp:anchor><a:graphic><a:graphicData><wps:wsp><wps:txbx><w:txbxContent>${p("Текст в надписи")}</w:txbxContent></wps:txbx></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p>`;
+  const alt = `<w:p><w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:inline><a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="rId6"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></mc:Choice>` +
+    `<mc:Fallback><w:pict><v:shape><v:imagedata r:id="rId6"/></v:shape></w:pict></mc:Fallback></mc:AlternateContent></w:r></w:p>`;
+  const visio = `<w:p><w:r><w:object><v:shape><v:imagedata r:id="rId7" o:title=""/></v:shape><o:OLEObject ProgID="Visio.Drawing.15" r:id="rId8"/></w:object></w:r></w:p>`;
+  const oldPict = `<w:p><w:r><w:pict><v:shape><v:imagedata r:id="rId9"/></v:shape></w:pict></w:r></w:p>`;
+  const r = docxToText(withImg(textbox + alt + visio + p("Схема 3. BPMN-процесс платежа") + oldPict));
+  assert.equal(r.images.count, 3);
+  assert.deepEqual(r.images.captions, [null, "Схема 3. BPMN-процесс платежа", null]);
+  assert.match(r.text, /Текст в надписи/);
+});
+
+test("изображения: в текст для проверки ничего не добавляют (абзац с рисунком = пустой абзац, подпись — как была)", () => {
+  const body = (img: string) => p("Архитектура:") + img + CAP("Рисунок # — схема", 1) + p("Лимит 100 000 ₸ в сутки.");
+  const r = docxToText(withImg(body(IMG)));
+  assert.equal(r.text, docxToText(withImg(body("<w:p></w:p>"))).text);
+  assert.equal(r.text, "Архитектура:\n\nРисунок 1 — схема\nЛимит 100 000 ₸ в сутки.");
+});
+
 test("ошибки: не zip, нет document.xml, больше лимита", () => {
   assert.throws(() => docxToText(new TextEncoder().encode("%PDF-1.7 ...")), DocxError);
   assert.throws(() => docxToText(zip({ "content.xml": "<x/>" })), /word\/document\.xml/);

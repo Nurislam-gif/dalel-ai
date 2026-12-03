@@ -15,6 +15,7 @@ import { ReportScreen, AgentScreen } from "./ui/report.tsx";
 import { Backdrop } from "./ui/backdrop.tsx";
 import type { CheckResponse } from "@/lib/response.ts";
 import { MAX_DOCX_BYTES } from "@/lib/docx-limit.ts";
+import type { DocxImages } from "@/lib/docx.ts";
 
 const GENERAL = generalPack as unknown as Pack, FINTECH = fintechPack as unknown as Pack;
 const CHECKS: Check[] = [...GENERAL.checks, ...FINTECH.checks];
@@ -51,7 +52,9 @@ export default function Home() {
   // Демо-режим: текст, для которого показан сохранённый прогон (demo/p2p.json). Изменили текст — это уже не пример.
   const [demoText, setDemoText] = useState<string | null>(null);
   // Загрузка .docx: имя файла и что сказать под полем (ошибка или «номера Word не перенесены»).
-  const [file, setFile] = useState<{ name: string; note: string; bad?: boolean; full?: string; kazakhLines?: number } | null>(null);
+  const [file, setFile] = useState<{ name: string; note: string; bad?: boolean; full?: string; kazakhLines?: number; images?: DocxImages } | null>(null);
+  // Изображения файла, по тексту которого сделан текущий отчёт (запоминаются при «Проверить ТЗ»). Содержимое не анализировалось.
+  const [runImages, setRunImages] = useState<DocxImages | null>(null);
 
   // Живой счётчик под полем. Отрасль одна — финтех (Nur 02.12): финтех-проверки всегда включены, переключателя нет.
   const live = useMemo(() => { const items = parseTz(text); return { items, sections: new Set(items.map((i) => i.section)).size }; }, [text]);
@@ -82,7 +85,7 @@ export default function Home() {
     setError(null);
     try {
       const d = (await import("@/demo/p2p.json")).default as { text: string; domain: Domain; response: CheckResponse };
-      setText(d.text);
+      setText(d.text); setFile(null); setRunImages(null);
       codeFor(parseTz(d.text), d.domain);
       accept(d.response, d.text, 0);
       setDemoText(d.text);
@@ -102,11 +105,13 @@ export default function Home() {
       const fd = new FormData();
       fd.append("file", f);
       const resp = await fetch("/api/docx", { method: "POST", body: fd });
-      const j = (await resp.json().catch(() => ({}))) as { text?: string; numbered?: number; tables?: number; kazakhLines?: number; full?: string; error?: string };
+      const j = (await resp.json().catch(() => ({}))) as { text?: string; numbered?: number; tables?: number; kazakhLines?: number; full?: string; images?: DocxImages; error?: string };
       if (!resp.ok || !j.text) throw new Error(j.error ?? `ошибка ${resp.status}`);
-      setText(j.text); setRun(null); setError(null); setDemoText(null);
-      const notes = [j.tables ? `${j.tables} ${plural(j.tables, "таблица", "таблицы", "таблиц")} → строки «| … |»` : "", j.numbered ? `автономера Word (${j.numbered}) не перенесены, цитаты от этого не меняются` : ""].filter(Boolean);
-      setFile({ name: f.name, note: `текст загружен, проверьте его в поле${notes.length ? ` · ${notes.join(" · ")}` : ""}`, full: j.full, kazakhLines: j.kazakhLines });
+      setText(j.text); setRun(null); setError(null); setDemoText(null); setRunImages(null);
+      const img = j.images?.count ?? 0;
+      const notes = [j.tables ? `${j.tables} ${plural(j.tables, "таблица", "таблицы", "таблиц")} → строки «| … |»` : "", j.numbered ? `автономера Word (${j.numbered}) не перенесены, цитаты от этого не меняются` : "",
+        img ? `${img} ${plural(img, "изображение", "изображения", "изображений")}: содержимое не проверяется` : ""].filter(Boolean);
+      setFile({ name: f.name, note: `текст загружен, проверьте его в поле${notes.length ? ` · ${notes.join(" · ")}` : ""}`, full: j.full, kazakhLines: j.kazakhLines, images: j.images });
     } catch (e) {
       setFile({ name: f.name, note: e instanceof Error ? e.message : String(e), bad: true });
     }
@@ -115,6 +120,7 @@ export default function Home() {
   const start = async () => {
     const plan = codeFor(live.items, domain);
     setRun(null); setError(null); setDemoText(null);
+    setRunImages(file && !file.bad && file.images?.count ? file.images : null);
     const t0 = performance.now();
     setBusy({ t0, plan: plan.filter((p) => p.applicable).length }); setNow(t0);
     try {
@@ -222,7 +228,7 @@ export default function Home() {
                 {file.full && <>{" · "}казахская часть ({file.kazakhLines} {plural(file.kazakhLines ?? 0, "строка", "строки", "строк")}) убрана{" "}
                   <button className="linkbtn" disabled={!!busy} onClick={() => { setText(file.full!); setRun(null); setFile({ ...file, full: undefined, note: "текст загружен целиком, с казахской частью" }); }}>вернуть</button></>}
               </p>}
-              <textarea id="tz" className="field tzfield" value={text} onChange={(e) => setText(e.target.value)} placeholder="Вставьте текст ТЗ…" />
+              <textarea id="tz" className="field tzfield" value={text} onChange={(e) => { setText(e.target.value); if (!e.target.value.trim()) setFile(null); }} placeholder="Вставьте текст ТЗ…" />
               <p className="muted small">
                 <span className="mono hi">{live.items.length}</span> {plural(live.items.length, "пункт", "пункта", "пунктов")} · <span className="mono hi">{live.sections}</span> {plural(live.sections, "раздел", "раздела", "разделов")} распознано
               </p>
@@ -257,7 +263,7 @@ export default function Home() {
         )}
 
         {tab === "report" && run && code && (
-          <ReportScreen run={run} code={code} summary={(applied?.summary ?? null) as never} cards={cards}
+          <ReportScreen run={run} code={code} summary={(applied?.summary ?? null) as never} cards={cards} images={runImages}
             onDecide={onDecide} onOwn={onOwn} titleOf={titleOf} goQuestions={() => setTab("questions")} />
         )}
         {tab === "questions" && run && code && (

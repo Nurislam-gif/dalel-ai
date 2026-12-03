@@ -7,7 +7,10 @@
 //     (неверные id). Включить = opts.numbering, только после правки parse и замера;
 //   - таблица → строки «| ячейка | ячейка |» (parse.ts понимает их как пункты);
 //   - режим правки: вставки берём, удалённое (w:delText, w:moveFrom) не берём — как в «Без исправлений»;
-//   - колонтитулы и сноски не берём (другие части файла); текст полей (оглавление и т.п.) берём как видно в Word.
+//   - колонтитулы и сноски не берём (другие части файла); текст полей (оглавление и т.п.) берём как видно в Word;
+//   - изображения (этап 1, Nur 03.12): содержимое не читаем, только считаем и берём подпись рядом, если она есть.
+//     Изображение = рисунок (w:drawing с a:blip), старый рисунок (v:imagedata), встроенный объект (w:object, напр. Visio).
+//     Надпись (text box) — не изображение: её текст уже идёт в поле. Тип изображения («схема», «BPMN») не определяем.
 import { inflateRawSync } from "node:zlib";
 import { MAX_DOCX_BYTES } from "./docx-limit.ts";
 
@@ -154,8 +157,24 @@ function styleNums(xml: string | undefined): Map<string, { numId: string; ilvl: 
   return m;
 }
 
+// Стили подписи Word: встроенный «caption» (в русском Word «Название объекта»), styleId бывает любым («a7» и т.п.).
+function captionStyles(xml: string | undefined): Set<string> {
+  const ids = new Set<string>(["Caption"]);
+  if (!xml) return ids;
+  for (const s of xml.matchAll(/<w:style\b[^>]*w:styleId="([^"]+)"[^>]*>([\s\S]*?)<\/w:style>/g)) {
+    const name = s[2].match(/<w:name\b[^>]*w:val="([^"]*)"/)?.[1]?.trim().toLowerCase();
+    if (name === "caption" || name === "название объекта") ids.add(s[1]);
+  }
+  return ids;
+}
+// Подпись, написанная вручную: «Рисунок 1», «Рис. 2», «Схема 3», «Figure 4», «Fig. 5».
+const RE_CAPTION = /^(рисунок|рис\.|схема|figure|fig\.)\s*№?\s*\d/i;
+
+// Изображения: сколько и подпись каждого (null — подписи рядом нет). Содержимое не анализируется.
+export type DocxImages = { count: number; captions: (string | null)[] };
+
 // numbered — абзацы с автонумерацией Word (номера в текст не перенесены, если opts.numbering не включён).
-export type DocxText = { text: string; paragraphs: number; tables: number; numbered: number };
+export type DocxText = { text: string; paragraphs: number; tables: number; numbered: number; images: DocxImages };
 
 export function docxToText(buf: Uint8Array, opts: { numbering?: boolean } = {}): DocxText {
   if (buf.length > MAX_DOCX_BYTES) throw new DocxError("Файл больше 4 МБ");
@@ -164,17 +183,23 @@ export function docxToText(buf: Uint8Array, opts: { numbering?: boolean } = {}):
   if (!doc) throw new DocxError("В файле нет текста Word (word/document.xml). Старый .doc сохраните как .docx");
   const nb = readNumbering(files.get("word/numbering.xml"));
   const byStyle = styleNums(files.get("word/styles.xml"));
+  const capStyles = captionStyles(files.get("word/styles.xml"));
   const label = numberer(nb);
 
   const lines: string[] = [];
   let paragraphs = 0, tables = 0, numbered = 0;
   // Стек абзацев: надпись (w:txbxContent) — абзац внутри абзаца.
-  type P = { text: string; numId: string | null; ilvl: number; style: string | null };
+  type P = { text: string; numId: string | null; ilvl: number; style: string | null; seq: boolean };
   const ps: P[] = [];
   // Таблицы: стек (таблица в таблице), строка = массив ячеек, ячейка = текст её абзацев.
   type T = { row: string[] | null; cell: string[] | null };
   const ts: T[] = [];
   let inText = false, tabStops = false, skip = 0, fallback = 0;
+  // Изображения и подписи: порядок «изображение / непустой абзац» в документе, подпись ищется по соседям.
+  type Ev = { img: true } | { img: false; text: string; caption: boolean };
+  const evs: Ev[] = [];
+  const drawings: boolean[] = []; // стек w:drawing: true — внутри есть картинка (a:blip)
+  let inObject = 0, inInstr = false;
 
   const emit = (s: string) => {
     const t = ts[ts.length - 1];
@@ -185,6 +210,7 @@ export function docxToText(buf: Uint8Array, opts: { numbering?: boolean } = {}):
   for (const tk of tokens(doc)) {
     if (typeof tk === "string") {
       if (inText && !skip && !fallback && ps.length) ps[ps.length - 1].text += unescape(tk);
+      if (inInstr && !skip && !fallback && ps.length && /\bSEQ\b/.test(tk)) ps[ps.length - 1].seq = true;
       continue;
     }
     const { name, close, self, attrs } = tk;
@@ -193,16 +219,30 @@ export function docxToText(buf: Uint8Array, opts: { numbering?: boolean } = {}):
     if (name === "mc:Fallback") { if (!self) fallback += close ? -1 : 1; continue; }
     if (skip || fallback) continue;
     const p = ps[ps.length - 1];
+    // Изображения считаются здесь и в текст не попадают.
+    if (name === "w:drawing" && !self) {
+      if (!close) drawings.push(false);
+      else if (drawings.pop()) evs.push({ img: true });
+    } else if (name === "a:blip" && !close && drawings.length) drawings[drawings.length - 1] = true;
+    else if (name === "w:object" && !self) {
+      if (!close) { inObject++; evs.push({ img: true }); } else inObject--;
+    } else if (name === "v:imagedata" && !close && !inObject && !drawings.length) evs.push({ img: true });
+    else if (name === "w:instrText" && !self) inInstr = !close;
+    else if (name === "w:fldSimple" && !close && p && /\bSEQ\b/.test(attr(attrs, "w:instr") ?? "")) p.seq = true;
     switch (name) {
       case "w:p":
         if (self) { if (!ts.length || !ts[ts.length - 1].cell) lines.push(""); break; }
-        if (!close) { ps.push({ text: "", numId: null, ilvl: 0, style: null }); break; }
+        if (!close) { ps.push({ text: "", numId: null, ilvl: 0, style: null, seq: false }); break; }
         {
           const q = ps.pop()!;
           paragraphs++;
           const num = q.numId ? { numId: q.numId, ilvl: q.ilvl } : q.style ? byStyle.get(q.style) : undefined;
           const lab = opts.numbering && num && num.numId !== "0" ? label(num.numId, num.ilvl) : ""; // пустой пункт списка Word тоже считает
           if (!q.text.trim()) { emit(""); break; }
+          {
+            const t = q.text.replace(/\s+/g, " ").trim();
+            evs.push({ img: false, text: t, caption: q.seq || (!!q.style && capStyles.has(q.style)) || RE_CAPTION.test(t) });
+          }
           if (num && num.numId !== "0") numbered++;
           emit(lab + q.text);
         }
@@ -249,5 +289,17 @@ export function docxToText(buf: Uint8Array, opts: { numbering?: boolean } = {}):
     .replace(/[ \t]+$/gm, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-  return { text, paragraphs, tables, numbered };
+  return { text, paragraphs, tables, numbered, images: matchCaptions(evs) };
+}
+
+// Подпись изображения: соседний непустой абзац-подпись. Сначала ищем сразу после (так в Word по умолчанию),
+// потом сразу перед; одна подпись — одному изображению.
+function matchCaptions(evs: ({ img: true } | { img: false; text: string; caption: boolean })[]): DocxImages {
+  const imgs = evs.flatMap((e, i) => (e.img ? [i] : []));
+  const captions: (string | null)[] = imgs.map(() => null);
+  const used = new Set<number>();
+  const at = (j: number) => { const e = evs[j]; return e && !e.img && e.caption && !used.has(j) ? e.text : null; };
+  imgs.forEach((i, k) => { const c = at(i + 1); if (c !== null) { captions[k] = c.slice(0, 200); used.add(i + 1); } });
+  imgs.forEach((i, k) => { if (captions[k] !== null) return; const c = at(i - 1); if (c !== null) { captions[k] = c.slice(0, 200); used.add(i - 1); } });
+  return { count: imgs.length, captions };
 }
