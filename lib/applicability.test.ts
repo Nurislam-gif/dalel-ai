@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseTz } from "./parse.ts";
-import { domainFor, domainFrom, domainWords, planChecks, suggestDomain, type Pack } from "./applicability.ts";
+import { domainFor, domainFrom, domainWords, nonFintechWarning, planChecks, suggestDomain, type Pack } from "./applicability.ts";
 
 const g = JSON.parse(readFileSync("packs/general.json", "utf8"));
 const f = JSON.parse(readFileSync("packs/fintech.json", "utf8"));
@@ -93,4 +93,23 @@ test("M26: «Вне рамок: кредитные карты» не включ�
 
 test("M22: у каждой проверки в пакетах есть текст вопроса (иначе карточка без вопроса)", () => {
   for (const pack of [g, f]) for (const c of pack.checks) assert.ok((c.question ?? "").trim(), `${pack.name} ${c.id}: пустой question`);
+});
+
+// Nur 03.12: предупреждение «похоже, не финтех-ТЗ» до проверки. Ложное предупреждение на финтех-ТЗ хуже пропуска.
+test("Предупреждение: ни одного ложного на рабочих финтех-ТЗ (A, A-clean, B, D, K7, W01–W05, W21–W24)", () => {
+  const ai = ["W01-p2p", "W02-incoming", "W03-requisites", "W04-qr-refund", "W05-dispute", "W21-online-loan", "W22-fx-exchange", "W23-cashback", "W24-instant-payments"].map((x) => `tests/control/ai/${x}.ru.txt`);
+  for (const p of ["tests/TZ-test-p2p.md", "tests/TZ-test-p2p-clean.md", "tests/TZ-level-B.md", "tests/TZ-level-C-D.md", "tests/K7-bank-pos-qr.ru.txt", ...ai])
+    assert.equal(nonFintechWarning(parseTz(readFileSync(p, "utf8")), f), false, p);
+});
+
+test("Предупреждение: K1 (1С-зарплата) и текст без денег — да; пустой текст и пакет без словаря — нет", () => {
+  assert.equal(nonFintechWarning(parseTz(readFileSync("tests/TZ-level-C-K1.md", "utf8")), f), true);
+  assert.equal(nonFintechWarning(parseTz("1.1. Сотрудник заполняет заявку на отпуск."), f), true);
+  assert.equal(nonFintechWarning([], f), false);
+  assert.equal(nonFintechWarning(parseTz("1.1. Сотрудник заполняет заявку на отпуск."), { ...f, detect: undefined }), false);
+});
+
+// Известное ограничение, зафиксировано тестом: если словарь изменится и K8 начнёт ловиться — тест упадёт, и это надо будет заметить.
+test("Предупреждение: K8 (больница, 1С) НЕ ловится — «списание лекарств» и «счет» выглядят как финтех", () => {
+  assert.equal(nonFintechWarning(parseTz(readFileSync("tests/control/K8-ekibastuz-1c.ru.txt", "utf8")), f), false);
 });

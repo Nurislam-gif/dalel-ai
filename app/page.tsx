@@ -7,7 +7,7 @@ import vagueWords from "@/packs/vague-words.json";
 import textRules from "@/packs/text-rules.json";
 import generalPack from "@/packs/general.json";
 import fintechPack from "@/packs/fintech.json";
-import { planChecks, type Check, type Domain, type Pack } from "@/lib/applicability.ts";
+import { nonFintechWarning, planChecks, type Check, type Domain, type Pack } from "@/lib/applicability.ts";
 import { applyDecisions, decisionsKey, ownCard, type Answers, type Decisions, type OwnQuestion } from "@/lib/decisions.ts";
 import { plural, sec, type Card, type CodeView, type Run, type StoredAnswer } from "./ui/shared.ts";
 import { QuestionsScreen, type OnAnswer, type OnDecide, type OnOwn } from "./ui/questions.tsx";
@@ -59,6 +59,10 @@ export default function Home() {
   // Живой счётчик под полем. Отрасль одна — финтех (Nur 02.12): финтех-проверки всегда включены, переключателя нет.
   const live = useMemo(() => { const items = parseTz(text); return { items, sections: new Set(items.map((i) => i.section)).size }; }, [text]);
   const domain: Domain = "fintech";
+  // Предупреждение до проверки (Nur 03.12): мало денежных слов → «похоже, не финтех». Проверки не выключаются.
+  const notFintech = useMemo(() => nonFintechWarning(live.items, FINTECH), [live.items]);
+  const [askFintech, setAskFintech] = useState(false);
+  useEffect(() => setAskFintech(false), [text]);
 
   useEffect(() => {
     if (!busy) return;
@@ -117,7 +121,9 @@ export default function Home() {
     }
   };
 
-  const start = async () => {
+  const start = async (force = false) => {
+    if (notFintech && !force) return setAskFintech(true);
+    setAskFintech(false);
     const plan = codeFor(live.items, domain);
     setRun(null); setError(null); setDemoText(null);
     setRunImages(file && !file.bad && file.images?.count ? file.images : null);
@@ -236,9 +242,16 @@ export default function Home() {
                 <span />
                 <span className="row-gap">
                   <button className="linkbtn" disabled={!!busy} onClick={showDemo} title="Тестовое ТЗ и его сохранённый прогон, без вызова ИИ">Пример без ИИ</button>
-                  <button className="btn big" disabled={!live.items.length || !!busy} onClick={start}>{busy ? "Проверяю…" : run ? "Проверить ещё раз" : "Проверить ТЗ"}</button>
+                  <button className="btn big" disabled={!live.items.length || !!busy} onClick={() => start()}>{busy ? "Проверяю…" : run ? "Проверить ещё раз" : "Проверить ТЗ"}</button>
                 </span>
               </div>
+              {askFintech && !busy && <div className="banner t-vague" role="alertdialog" aria-label="Похоже, это не финтех-ТЗ">
+                <p>Похоже, это не финтех-ТЗ: в тексте почти нет слов о платежах, переводах, счетах. Dalel проверяет финтех-ТЗ — результат будет неточным, финтех-вопросы могут быть не к месту.</p>
+                <span className="row-gap">
+                  <button className="btn" onClick={() => start(true)}>Всё равно проверить</button>
+                  <button className="btn ghost" onClick={() => setAskFintech(false)}>Отмена</button>
+                </span>
+              </div>}
               <div className="ribbon">
                 <div className="row-between muted small">
                   <span>Ход проверки</span>
