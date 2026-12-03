@@ -63,6 +63,8 @@ p { margin: 0; }
 .hero-left { flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding: 24px 0; }
 .hero-right { flex: 1.35 1 600px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
 .display { margin: 0; font-size: clamp(40px, 3vw, 56px); line-height: 1.12; font-weight: 700; letter-spacing: -.02em; }
+.only-fintech { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; align-self: flex-start; margin: 0 0 20px; padding: 8px 16px; border: 1px solid #eab308; border-radius: 999px; background: rgba(234, 179, 8, .12); color: #f5cf55; font: 700 clamp(15px, 1.1vw, 18px) var(--sans); letter-spacing: .04em; text-transform: uppercase; }
+.only-fintech span { font-weight: 500; font-size: .8em; letter-spacing: 0; text-transform: none; color: #d8c27a; }
 .lead { margin-top: 20px; font-size: clamp(17px, 1.25vw, 20px); color: #b4bdce; max-width: 560px; }
 .points { list-style: none; padding: 0; margin: 36px 0 0; display: flex; flex-direction: column; gap: 14px; color: var(--muted); }
 .points li { display: flex; gap: 12px; align-items: baseline; } .points .mono { color: var(--text); }
