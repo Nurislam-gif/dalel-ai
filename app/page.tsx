@@ -77,7 +77,9 @@ export default function Home() {
     return plan;
   };
   // Ответ сервера (или сохранённый прогон) → состояние страницы, решения и ответы из браузера для этого текста.
-  const accept = (j: CheckResponse, forText: string, ms: number) => {
+  // Демо (demo/p2p.json) сохранено до 03.12 и метрик не содержит, поэтому metrics здесь необязательное.
+  type SavedResponse = Omit<CheckResponse, "metrics"> & { metrics?: CheckResponse["metrics"] };
+  const accept = (j: SavedResponse, forText: string, ms: number) => {
     setRun({ results: j.results as never, model: j.model, costUsd: j.costUsd, stopped: j.stoppedByBudget, maxUsd: j.maxUsd, summary: j.summary, combos: j.combos, contradictions: j.contradictions, uncovered: j.uncovered, cards: j.cards, hits: j.hits, ms, metrics: j.metrics ?? null });
     setDecisions(load<Decisions>(decisionsKey(forText), {}));
     setOwn(load<OwnQuestion[]>(ownKey(forText), []));
@@ -88,7 +90,7 @@ export default function Home() {
   const showDemo = async () => {
     setError(null);
     try {
-      const d = (await import("@/demo/p2p.json")).default as { text: string; domain: Domain; response: CheckResponse };
+      const d = (await import("@/demo/p2p.json")).default as { text: string; domain: Domain; response: SavedResponse };
       setText(d.text); setFile(null); setRunImages(null);
       codeFor(parseTz(d.text), d.domain);
       accept(d.response, d.text, 0);
