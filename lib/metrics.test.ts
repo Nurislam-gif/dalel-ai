@@ -15,3 +15,9 @@ test("Метрики: снятое перепроверкой «Описано»
   const m = reportMetrics([{ parts: [part("found", { relevant: true, sufficient: true, note: null }), part("ambiguous", { relevant: false, sufficient: false, note: null }), part("ambiguous")] }], 3, []);
   assert.deepEqual([m.described, m.describedRechecked, m.describedConfirmed, m.rejectedByRecheck], [2, 2, 1, 1]);
 });
+
+test("Метрики: упавшая перепроверка (null) — не «снято», а отдельный счёт", () => {
+  const m = reportMetrics([{ parts: [part("not_checked", null), part("not_checked", null), part("found", { relevant: true, sufficient: true, note: null })] }], 3, []);
+  assert.deepEqual([m.described, m.describedRechecked, m.describedConfirmed, m.rejectedByRecheck, m.recheckFailed], [3, 1, 1, 0, 2]);
+  assert.match(metricsLines(m)[2], /не ответила 2/);
+});

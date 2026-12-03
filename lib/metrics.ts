@@ -10,7 +10,7 @@ import type { PartResult } from "./check-ai.ts";
 export type Metrics = {
   items: number; itemsCited: number;
   parts: number; partsAnswered: number;
-  described: number; describedRechecked: number; describedConfirmed: number; rejectedByRecheck: number;
+  described: number; describedRechecked: number; describedConfirmed: number; rejectedByRecheck: number; recheckFailed: number;
 };
 
 type ResultLike = { parts: PartResult[] };
@@ -18,14 +18,17 @@ type ResultLike = { parts: PartResult[] };
 export function reportMetrics(results: (ResultLike | undefined | null)[], items: number, uncovered: string[]): Metrics {
   const rs = results.filter((r): r is ResultLike => !!r);
   const parts = rs.flatMap((r) => r.parts);
-  const rechecked = parts.filter((p) => p.recheck !== undefined);
+  // recheck: undefined — перепроверки не было; null — вызов упал (не «снято»); объект — ответ.
+  const rechecked = parts.filter((p) => !!p.recheck);
+  const failed = parts.filter((p) => p.recheck === null);
   return {
     items, itemsCited: Math.max(0, items - uncovered.length),
     parts: parts.length, partsAnswered: parts.filter((p) => p.state !== "not_checked").length,
-    described: parts.filter((p) => p.state === "found").length + rechecked.filter((p) => p.state === "ambiguous").length,
+    described: parts.filter((p) => p.state === "found").length + rechecked.filter((p) => p.state === "ambiguous").length + failed.length,
     describedRechecked: rechecked.length,
     describedConfirmed: rechecked.filter((p) => p.state === "found").length,
     rejectedByRecheck: rechecked.filter((p) => p.state === "ambiguous").length,
+    recheckFailed: failed.length,
   };
 }
 
@@ -36,7 +39,9 @@ export function metricsLines(m: Metrics): string[] {
     `Охват пунктов: на ${m.itemsCited} из ${m.items} (${pct(m.itemsCited, m.items)}) сослалась проверка, правило или риск. ИИ читал все ${m.items}; остальные прочитайте сами.`,
     `Охват частей: ответ получили ${m.partsAnswered} из ${m.parts} частей проверок (${pct(m.partsAnswered, m.parts)}).`,
     m.describedRechecked
-      ? `Доказательства: «Описано» ${m.described}; перепроверено ${m.describedRechecked}, подтверждено ${m.describedConfirmed}, снято ${m.rejectedByRecheck}.`
+      ? `Доказательства: «Описано» ${m.described}; перепроверено ${m.describedRechecked}, подтверждено ${m.describedConfirmed}, снято ${m.rejectedByRecheck}${m.recheckFailed ? `; перепроверка не ответила ${m.recheckFailed} — повторите прогон` : ""}.`
+      : m.recheckFailed
+      ? `Доказательства: «Описано» ${m.described}; перепроверка не ответила ни разу (${m.recheckFailed}) — повторите прогон.`
       : `Доказательства: «Описано» ${m.described}; перепроверка выключена — точность «Описано» проверьте по цитатам.`,
   ];
 }

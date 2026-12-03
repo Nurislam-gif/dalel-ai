@@ -214,3 +214,15 @@ test("Перепроверка: high перепроверяется, medium — 
   assert.equal(medium.parts[4].state, "found");
   assert.equal(medium.parts[4].recheck, undefined);
 });
+
+test("Перепроверка упала (429) → часть «не проверено», а не «снято» (03.12, W01: 24 «снято» при $0)", async () => {
+  let calls = 0;
+  const first = onlyPart(0, { found: true, itemId: "BR-07", quote: "остаток счёта списания уменьшается", relevant: true, sufficient: true, note: null });
+  const call: CallModel = async () => {
+    if (calls++ === 0) return { content: JSON.stringify(first), inTok: 1, outTok: 1, model: "fake" };
+    throw new Error("OpenAI 429: no credits");
+  };
+  const r = await runCheck({ ...F02, severity: "critical" }, B7, { call, model: "gpt-4.1-mini", recheck: true });
+  assert.equal(r.parts[0].state, "not_checked");
+  assert.equal(r.parts[0].recheck, null);
+});

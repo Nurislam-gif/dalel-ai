@@ -167,8 +167,9 @@ export async function runCheck(
       }
       p.recheck = rc;
       if (!rc) {
-        p.state = "ambiguous";
-        p.why = "перепроверка не ответила: засчитать без неё нельзя";
+        // Ошибка вызова (429, сеть) — не «снято»: перепроверки не было (03.12, W01: 24 «снято» при $0 из-за 429).
+        p.state = "not_checked";
+        p.why = "перепроверка не ответила (ошибка вызова): засчитать без неё нельзя";
       } else if (!rc.relevant || !rc.sufficient) {
         p.state = "ambiguous";
         p.why = `перепроверка не согласна (${!rc.relevant ? "цитата не про эту часть" : "тема без механизма"}): ${rc.note ?? ""}`.trim();
