@@ -83,3 +83,15 @@ test("M10: «не может превышать» — это максимум (K
   ];
   assert.equal(findCandidates(items).length, 1);
 });
+
+// M01 (03.12): «лимит» и «максимальный» — один параметр; «лимит» остаётся в param, чтобы конфликт ушёл в F04.
+test("«Лимит» = «максимум»: W23 3.1/3.3 — кандидат, param с «лимит»", () => {
+  const items = [
+    { id: "3.1", section: "", text: "Максимальный кешбэк — 10 000 тенге в месяц на клиента." },
+    { id: "3.3", section: "", text: "Лимит кешбэка на клиента — 15 000 тенге за календарный месяц." },
+  ];
+  const c = findCandidates(items);
+  assert.equal(c.length, 1);
+  assert.equal(c[0].param, "лимит+макс+месяц");
+  assert.equal(paramOf(items[1].text), "лимит+месяц");
+});

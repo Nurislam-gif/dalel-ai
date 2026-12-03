@@ -68,6 +68,12 @@ function sameSubject(a: string, b: string): boolean {
   return common / Math.min(x.size, y.size) >= 0.5;
 }
 
+// Ключ сравнения: «лимит» — это максимум. «Лимит кешбэка 15 000» и «Максимальный кешбэк 10 000» — один параметр
+// (M01: W23 3.1/3.3). Сам paramOf не меняем: «лимит» нужен PARAM_CHECK → F04.
+function sameParamKey(p: string): string {
+  return [...new Set(p.split("+").map((s) => (s === "лимит" ? "макс" : s)))].sort().join("+");
+}
+
 export function findCandidates(items: Item[]): Candidate[] {
   const textOf = new Map(items.map((i) => [i.id, i.text]));
   const facts = items.flatMap((it) => {
@@ -78,7 +84,8 @@ export function findCandidates(items: Item[]): Candidate[] {
     // Один параметр — одно число: пункты с несколькими числами одной единицы (диапазоны, примеры) пропускаем.
     const byUnit = new Map<string, Amount[]>();
     for (const a of am) byUnit.set(a.unit, [...(byUnit.get(a.unit) ?? []), a]);
-    return [...byUnit.values()].filter((xs) => xs.length === 1).map((xs) => ({ itemId: it.id, param: `${p}|${xs[0].unit}`, amount: xs[0] }));
+    return [...byUnit.values()].filter((xs) => xs.length === 1)
+      .map((xs) => ({ itemId: it.id, raw: p, param: `${sameParamKey(p)}|${xs[0].unit}`, amount: xs[0] }));
   });
   const out: Candidate[] = [];
   for (let i = 0; i < facts.length; i++) {
@@ -86,7 +93,9 @@ export function findCandidates(items: Item[]): Candidate[] {
       const a = facts[i], b = facts[j];
       if (a.itemId === b.itemId || a.param !== b.param || a.amount.value === b.amount.value) continue;
       if (!sameSubject(textOf.get(a.itemId)!, textOf.get(b.itemId)!)) continue;
-      out.push({ id: `C-${a.itemId}-${b.itemId}`, param: a.param.split("|")[0], a: { itemId: a.itemId, amount: a.amount }, b: { itemId: b.itemId, amount: b.amount } });
+      // param — объединение исходных основ обеих сторон: «лимит» сохраняется для checkForParam (F04).
+      const param = a.raw === "?" ? "?" : [...new Set([...a.raw.split("+"), ...b.raw.split("+")])].sort().join("+");
+      out.push({ id: `C-${a.itemId}-${b.itemId}`, param, a: { itemId: a.itemId, amount: a.amount }, b: { itemId: b.itemId, amount: b.amount } });
     }
   }
   return out;
