@@ -50,6 +50,7 @@ const INFINITIVE = /(?<![\p{L}])\p{L}{3,}(?:ть|чь|ться)(?![\p{L}])/giu; 
 // «Максимально допустимый размер страницы — 200 записей»: у «максимально» в той же фразе есть число — не размыто.
 const NOT_VAGUE = /достаточност\p{L}*|(минимальн|максимальн)\p{L}*\s+(значени|сумм|лимит|порог|размер)\p{L}*|(минимальн|максимальн)\p{L}*[^.!?\n]*?\d/giu;
 const TBD_END = /(?<![\p{L}])(будет|будут)\s+(уточнен|определен)\p{L}*(\s+(позднее|позже|дополнительно))?\.?$/iu;
+// Существительные на «-ость» («возможность», «подлинность») — не глаголы (M45: PayFlow, W01, W03–W05).
 const NOT_INFINITIVE = new Set(["быть", "иметь", "мочь", "стать", "часть", "сеть", "связь", "есть", "путь"]);
 
 export function runTextRules(items: Item[], vw: VagueWords, tr: TextRulesPack): { hits: TextHit[]; suspicious: string[] } {
@@ -104,7 +105,7 @@ export function runTextRules(items: Item[], vw: VagueWords, tr: TextRulesPack): 
 
     // Несколько действий в одном требовании: 3+ разных глагола-инфинитива в вводной строке.
     if (MODAL.test(firstLine(text))) {
-      const verbs = new Set((firstLine(text).match(INFINITIVE) ?? []).map((v) => v.toLowerCase()).filter((v) => !NOT_INFINITIVE.has(v)));
+      const verbs = new Set((firstLine(text).match(INFINITIVE) ?? []).map((v) => v.toLowerCase()).filter((v) => !NOT_INFINITIVE.has(v) && !/ость$/u.test(v)));
       if (verbs.size >= 3 || /и\/или/i.test(text)) {
         add({ ruleId: "V-singular", kind: "not_singular", severity: "medium", itemId: it.id, match: [...verbs].join(", ") || "и/или",
           reason: "несколько действий в одном требовании: каждое нужно проверять отдельно" });

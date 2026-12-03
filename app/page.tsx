@@ -78,7 +78,7 @@ export default function Home() {
   };
   // Ответ сервера (или сохранённый прогон) → состояние страницы, решения и ответы из браузера для этого текста.
   const accept = (j: CheckResponse, forText: string, ms: number) => {
-    setRun({ results: j.results as never, model: j.model, costUsd: j.costUsd, stopped: j.stoppedByBudget, maxUsd: j.maxUsd, summary: j.summary, combos: j.combos, contradictions: j.contradictions, uncovered: j.uncovered, cards: j.cards, hits: j.hits, ms });
+    setRun({ results: j.results as never, model: j.model, costUsd: j.costUsd, stopped: j.stoppedByBudget, maxUsd: j.maxUsd, summary: j.summary, combos: j.combos, contradictions: j.contradictions, uncovered: j.uncovered, cards: j.cards, hits: j.hits, ms, metrics: j.metrics ?? null });
     setDecisions(load<Decisions>(decisionsKey(forText), {}));
     setOwn(load<OwnQuestion[]>(ownKey(forText), []));
     setAnswers(load<Record<string, StoredAnswer>>(answersKey(forText), {}));

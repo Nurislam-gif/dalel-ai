@@ -13,6 +13,7 @@ import { fileCache } from "../lib/server/file-cache.ts";
 import { runExists, runPaths } from "../lib/server/run-dir.ts";
 import { createHash } from "node:crypto";
 import { VERDICT } from "../lib/summary.ts";
+import { metricsLines } from "../lib/metrics.ts";
 
 const arg = process.argv[2] ?? "A";
 const file = arg === "A" ? "tests/TZ-test-p2p.md" : arg === "B" ? "tests/TZ-level-B.md" : arg;
@@ -34,7 +35,7 @@ if (run && runExists(run.outFile)) {
   process.exit(1);
 }
 const t0 = Date.now();
-const a = await analyze(readFileSync(file, "utf8"), domainFrom(process.env.DALEL_DOMAIN, parseTz(readFileSync(file, "utf8")), packs.fintech), packs, { call: openAiCaller(key), model, cache: fileCache(run?.cacheDir), maxUsd });
+const a = await analyze(readFileSync(file, "utf8"), domainFrom(process.env.DALEL_DOMAIN, parseTz(readFileSync(file, "utf8")), packs.fintech), packs, { call: openAiCaller(key), model, cache: fileCache(run?.cacheDir), maxUsd, recheck: process.env.DALEL_RECHECK === "1" });
 const { rows, items, hits, summary: sm } = a;
 
 const ST: Record<string, string> = {
@@ -61,6 +62,8 @@ console.log(`Риски из сочетаний:`);
 if (!a.combos.length) console.log("   нет");
 for (const c of a.combos) console.log(`   ${c.severity.padEnd(8)} ${c.title} [${c.itemIds.join(", ")}] → ${c.to}${c.checkIds.length ? ` (слито: ${c.checkIds.join(", ")})` : ""}`);
 console.log(`Пункты, на которые не сослалась ни одна проверка (${a.uncovered.length}): ${a.uncovered.join(", ")}`);
+console.log(`\nТри метрики (не складываются):`);
+for (const l of metricsLines(a.metrics)) console.log(`   ${l}`);
 
 const k = sm.counters;
 console.log(`\nВердикт: ${VERDICT[sm.verdict]} (${sm.verdictWhy}) · Ваш следующий шаг: ${sm.nextStep}`);
@@ -70,8 +73,8 @@ const n = (s: string) => rows.filter((r) => r.state === s).length;
 console.log(`\nОписано ${n("found")} · частично ${n("partial")} · не описано ${n("not_found")} · противоречие ${n("conflict")} · неоднозначно ${n("ambiguous")} · не проверено ${n("not_checked")} · не запущено ${n("skipped_budget")}`);
 console.log(`Вопросов всего: ${rows.filter((r) => r.question).length} · стоимость $${a.costUsd.toFixed(4)}${a.stoppedByBudget ? ` · ОСТАНОВЛЕНО по потолку $${maxUsd}` : ""} · ${Math.round((Date.now() - t0) / 1000)} с`);
 
-const out = run ? run.outFile : `.cache/runs/${arg.replace(/[^\w.-]/g, "_")}-${model}-${PROMPT_VERSION}.json`;
+const out = run ? run.outFile : `.cache/runs/${arg.replace(/[^\w.-]/g, "_")}-${model}-${PROMPT_VERSION}${process.env.DALEL_RECHECK === "1" ? "-recheck" : ""}.json`;
 mkdirSync(run ? run.dir : ".cache/runs", { recursive: true });
 const sha256 = createHash("sha256").update(readFileSync(file)).digest("hex");
-writeFileSync(out, JSON.stringify({ run: label || null, at: new Date().toISOString(), file, sha256, promptVersion: PROMPT_VERSION, packs: { general: packs.general.version, fintech: packs.fintech.version }, model, costUsd: a.costUsd, rows, contradictions: a.contradictions, combos: a.combos, uncovered: a.uncovered, summary: sm }, null, 2));
+writeFileSync(out, JSON.stringify({ run: label || null, at: new Date().toISOString(), file, sha256, promptVersion: PROMPT_VERSION, packs: { general: packs.general.version, fintech: packs.fintech.version }, model, costUsd: a.costUsd, rows, contradictions: a.contradictions, combos: a.combos, uncovered: a.uncovered, metrics: a.metrics, summary: sm }, null, 2));
 console.log(`Полный результат: ${out}`);

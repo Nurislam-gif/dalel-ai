@@ -12,6 +12,7 @@ export function checkResponse(a: Analysis, checks: Check[], model: string, maxUs
   return {
     model, costUsd: a.costUsd, stoppedByBudget: a.stoppedByBudget, maxUsd, results,
     summary: full ? a.summary : null, cards: a.cards, hits: a.hits, combos: a.combos, contradictions: a.contradictions, uncovered: full ? a.uncovered : [],
+    metrics: full ? a.metrics : null,
   };
 }
 export type CheckResponse = ReturnType<typeof checkResponse>;

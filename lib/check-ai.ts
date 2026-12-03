@@ -27,6 +27,8 @@ export type CheckResult = {
   model: string; promptVersion: string; cached: boolean; costUsd: number; ms: number; error: string | null;
 };
 
+export const RECHECK_SEVERITY = new Set<string>(["critical", "high"]);
+
 // Модель и цены (за 1 млн токенов). Модель — одна строка: DALEL_MODEL.
 const PRICES: Record<string, [number, number]> = {
   "gpt-4.1": [2, 8],
@@ -135,9 +137,11 @@ export async function runCheck(
     return judgePart(name, a, items, check.id);
   });
 
-  // Перепроверка critical: узкий вопрос по каждой засчитанной части.
+  // Перепроверка critical и high: узкий вопрос по каждой засчитанной части.
   // ВЫКЛЮЧЕНА по умолчанию (18.11): на gpt-4.1 она забраковала 6 верных частей в S1c/S1d и не поймала ни одной ошибки.
-  if (opts.recheck && check.severity === "critical") {
+  // 03.12 (Nur «1-2», P2): + high — все 7 ложных «Описано» PayFlow были у high (tests/diagnostic-payflow-0312.md §2).
+  // Включается только DALEL_RECHECK=1; решение «по умолчанию» — после замера.
+  if (opts.recheck && RECHECK_SEVERITY.has(check.severity)) {
     for (const p of parts) {
       if (p.state !== "found" || !p.quote || !p.itemId) continue;
       const item = items.find((i) => i.id === p.itemId)!;

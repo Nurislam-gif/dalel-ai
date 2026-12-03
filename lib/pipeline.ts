@@ -9,12 +9,13 @@ import { findCandidates, confirmCandidates, type Confirmed } from "./contradicti
 import { findCombos, applyConflicts, uncoveredItems, type Combo } from "./report.ts";
 import { summarize, type Summary } from "./summary.ts";
 import { buildCards, type Card } from "./cards.ts";
+import { reportMetrics, type Metrics } from "./metrics.ts";
 
 export type Packs = { general: Pack; fintech: Pack; vagueWords: unknown; textRules: unknown };
 export type Analysis = {
   items: Item[]; hits: TextHit[]; suspicious: string[]; rows: RunAllRow[];
   contradictions: Confirmed[]; combos: Combo[]; uncovered: string[]; summary: Summary; cards: Card[];
-  costUsd: number; stoppedByBudget: boolean;
+  costUsd: number; stoppedByBudget: boolean; metrics: Metrics;
 };
 
 export async function analyze(
@@ -36,5 +37,6 @@ export async function analyze(
   const summary = summarize(rows, checks, hits, combos);
   const projectIds = new Set(checks.filter((c) => c.projectQuestion).map((c) => c.id));
   const cards = buildCards(rows, combos, hits, items, opts.checkIds?.length ? null : summary, projectIds);
-  return { items, hits, suspicious, rows, contradictions, combos, uncovered, summary, cards, costUsd, stoppedByBudget: run.stoppedByBudget };
+  const metrics = reportMetrics(rows.map((r) => r.result), items.length, uncovered);
+  return { items, hits, suspicious, rows, contradictions, combos, uncovered, summary, cards, costUsd, stoppedByBudget: run.stoppedByBudget, metrics };
 }

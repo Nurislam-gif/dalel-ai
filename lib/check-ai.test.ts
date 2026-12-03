@@ -203,3 +203,14 @@ test("M17/M37: ответ только по ссылке на внешний д�
   const q = judgePart("сколько хранится", { part: "", found: true, itemId: "4.3.3", quote: "Сервер хранит идентификаторы запросов двое суток", relevant: true, sufficient: true, external: false, note: null }, H6);
   assert.notEqual(q.state, "not_checked");
 });
+
+// P2 (03.12): перепроверка и для high (все 7 ложных «Описано» PayFlow были у high); medium — без перепроверки.
+test("Перепроверка: high перепроверяется, medium — нет", async () => {
+  const first = onlyPart(4, { found: true, itemId: "BR-07", quote: "остаток счёта списания уменьшается", relevant: true, sufficient: true, note: null });
+  const no = { relevant: false, sufficient: false, note: "не про эту часть" };
+  const high = await runCheck({ ...F02, severity: "high" }, B7, { call: fake([first, no]), model: "gpt-4.1-mini", recheck: true });
+  assert.equal(high.parts[4].state, "ambiguous");
+  const medium = await runCheck({ ...F02, severity: "medium" }, B7, { call: fake([first, no]), model: "gpt-4.1-mini", recheck: true });
+  assert.equal(medium.parts[4].state, "found");
+  assert.equal(medium.parts[4].recheck, undefined);
+});

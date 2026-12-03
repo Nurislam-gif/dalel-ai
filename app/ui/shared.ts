@@ -4,6 +4,7 @@ import type { Item } from "@/lib/parse.ts";
 import type { PlannedCheck } from "@/lib/applicability.ts";
 import type { Decision } from "@/lib/decisions.ts";
 import type { AnswerResult } from "@/lib/answer.ts";
+import type { Metrics } from "@/lib/metrics.ts";
 import { hitKey } from "../../lib/cards.ts"; // относительный путь: файл читают и тесты node
 
 export type AiPart = { part: string; state: string; itemId: string | null; quote: string | null; why: string };
@@ -29,6 +30,7 @@ export type StoredAnswer = AnswerResult & { answer: string };
 export type Run = {
   results: AiResult[]; model: string; costUsd: number; stopped: boolean; maxUsd: number; summary: Summary | null;
   combos: Combo[]; contradictions: Contra[]; uncovered: string[]; cards: Card[]; hits: TextHit[]; ms: number;
+  metrics?: Metrics | null; // три метрики (lib/metrics.ts); в старом демо их нет
 };
 export type CodeView = { items: Item[]; hits: TextHit[]; suspicious: string[]; plan: PlannedCheck[] };
 

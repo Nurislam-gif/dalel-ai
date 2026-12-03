@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SEV, VERDICT, PART, cardType, cleanQuote, hasVerifiedQuote, humanize, plural, usd, sec, anchorId, type Card, type CodeView, type Run, type Summary } from "./shared.ts";
 import { TypeTag, SourceTag, QCard, type OnDecide, type OnOwn } from "./questions.tsx";
 import type { DocxImages } from "@/lib/docx.ts";
+import { metricsLines } from "@/lib/metrics.ts";
 
 // Число «докручивается» до значения за ~0,6 с; без анимации при prefers-reduced-motion.
 function useCountUp(n: number): number {
@@ -137,7 +138,12 @@ export function ReportScreen({ run, code, summary, cards, onDecide, onOwn, title
 
           <h3 className="h3 folds-h">Что ещё есть в отчёте</h3>
           <div className="folds">
-            <Fold title="Пункты без проверки" n={run.uncovered.length} hint="Ни одна проверка на них не сослалась: агент их не смотрел. «Не проверено» ≠ «всё хорошо», прочитайте их сами."
+            {run.metrics && (
+              <Fold title="Три метрики" n={3} hint="Считаются отдельно и не складываются в одну оценку." empty="">
+                {metricsLines(run.metrics).map((l, k) => <p key={k} className="small">{l}</p>)}
+              </Fold>
+            )}
+            <Fold title="Пункты без ссылки" n={run.uncovered.length} hint="ИИ читал эти пункты, но ни одна проверка не взяла из них цитату. «Без ссылки» ≠ «всё хорошо», прочитайте их сами."
               empty="каждый пункт попал хотя бы в одну проверку">
               <p className="mono small">{run.uncovered.join(" · ")}</p>
             </Fold>
